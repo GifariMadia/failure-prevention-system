@@ -1,0 +1,115 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Event model - tracks all system events and failures
+model Event {
+  id          String   @id @default(cuid())
+  timestamp   DateTime @default(now())
+  type        String   // e.g., "system_error", "performance_degradation", "service_failure"
+  severity    String   // "low", "medium", "high", "critical"
+  source      String   // source system or component
+  description String
+  metadata    Json?    // additional event data
+  resolved    Boolean  @default(false)
+  resolvedAt  DateTime?
+  incidentId  String?
+  incident    Incident? @relation(fields: [incidentId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([timestamp])
+  @@index([severity])
+  @@index([type])
+  @@index([resolved])
+}
+
+// Risk model - identifies and tracks potential risks
+model Risk {
+  id                  String              @id @default(cuid())
+  name                String
+  description         String
+  probability         Float               // 0.0 to 1.0
+  impact              Int                 // 1-10 scale
+  category            String              // e.g., "technical", "operational", "security"
+  status              String              @default("identified") // "identified", "assessed", "mitigated", "accepted"
+  mitigationStrategies MitigationStrategy[]
+  incidents           Incident[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@index([status])
+  @@index([category])
+}
+
+// Incident model - records actual failures or issues
+model Incident {
+  id              String    @id @default(cuid())
+  title           String
+  description     String
+  severity        String    // "low", "medium", "high", "critical"
+  status          String    @default("open") // "open", "investigating", "resolved", "closed"
+  priority        String    @default("medium") // "low", "medium", "high", "urgent"
+  affectedSystems String[]  // list of affected systems/services
+  rootCause       String?
+  resolution      String?
+  detectedAt      DateTime  @default(now())
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  riskId          String?
+  risk            Risk?     @relation(fields: [riskId], references: [id])
+  events          Event[]
+  alerts          Alert[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([severity])
+  @@index([detectedAt])
+}
+
+// MitigationStrategy model - defines strategies to prevent/reduce risks
+model MitigationStrategy {
+  id             String   @id @default(cuid())
+  name           String
+  description    String
+  type           String   // "preventive", "detective", "corrective"
+  implementation String   // how to implement this strategy
+  effectiveness  Float?   // 0.0 to 1.0, measured effectiveness
+  status         String   @default("proposed") // "proposed", "approved", "implemented", "tested"
+  cost           Float?   // estimated cost
+  riskId         String
+  risk           Risk     @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+  @@index([riskId])
+}
+
+// Alert model - system alerts and notifications
+model Alert {
+  id          String    @id @default(cuid())
+  title       String
+  message     String
+  type        String    // "warning", "error", "info", "critical"
+  acknowledged Boolean  @default(false)
+  acknowledgedAt DateTime?
+  acknowledgedBy String?
+  incidentId  String?
+  incident    Incident? @relation(fields: [incidentId], references: [id])
+  createdAt   DateTime  @default(now())
+  
+  @@index([acknowledged])
+  @@index([type])
+  @@index([createdAt])
+}
